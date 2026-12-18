@@ -128,7 +128,8 @@ def main():
             for blocco in iter(lambda: f.read(1 << 20), b""):
                 sha.update(blocco)
         voce = {
-            "id": p["id"], "nome": p["nome"], "file": p["file"], "url": url_base + p["file"],
+            # Le parti della stessa regione hanno le stesse tile dove si toccano: l'app ne legge una sola.
+            "id": p["id"], "regione": conf["id"], "nome": p["nome"], "file": p["file"], "url": url_base + p["file"],
             "byte": os.path.getsize(percorso), "sha256": sha.hexdigest(), "data": data,
             "ovest": round(ovest, 4), "sud": round(p["s"], 4), "est": round(est, 4), "nord": round(p["n"], 4),
         }
