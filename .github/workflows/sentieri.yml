@@ -1,0 +1,68 @@
+# Ogni lunedì rifà il file dei sentieri d'Europa e lo pubblica come release (tag con la data).
+# L'app TacNav legge sentieri.pmtiles dall'ultima release, a pezzi (richieste HTTP Range).
+name: Sentieri Europa
+on:
+  schedule:
+    - cron: "0 1 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sentieri
+  cancel-in-progress: false
+jobs:
+  fai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PLANETILER_VERSIONE: "0.11.2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Più spazio su disco
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Programmi
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q osmium-tool
+          pip install --quiet "osmium>=4"
+          curl -sfL -o planetiler.jar "https://github.com/onthegomap/planetiler/releases/download/v${PLANETILER_VERSIONE}/planetiler.jar"
+      - name: Elenco dei paesi
+        run: |
+          python3 scripts/paesi.py > paesi.txt
+          wc -l paesi.txt
+          cat paesi.txt
+      - name: File dei sentieri
+        run: scripts/fai_sentieri.sh paesi.txt
+        env:
+          USCITA: sentieri.pmtiles
+          MEMORIA: 8g
+          LAVORO: ${{ runner.temp }}/lavoro
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(date -u +%Y%m%d)"
+          gh release create "$tag" sentieri.pmtiles --title "Sentieri $tag" \
+            --notes "Sentieri e percorsi escursionistici d'Europa. Dati © OpenStreetMap contributors (ODbL)." --latest
+          # Restano le ultime 3 release: l'app che usa ancora una versione vecchia la trova per qualche settimana.
+          gh release list --limit 100 --json tagName --jq '.[3:][].tagName' | while read -r old; do
+            gh release delete "$old" --yes --cleanup-tag
+          done
+      - name: Stato
+        # Un commit a ogni giro: GitHub ferma i lavori programmati dei repository senza attività da 60 giorni.
+        run: |
+          printf '{"data": "%s", "byte": %s, "paesi": %s}\n' "$(date -u +%Y-%m-%d)" "$(stat -c %s sentieri.pmtiles)" "$(wc -l < paesi.txt)" > ultimo.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ultimo.json
+          git commit -m "Sentieri del $(date -u +%Y-%m-%d)"
+          git push

@@ -1,0 +1,5 @@
+lavoro/
+*.osm.pbf
+*.pmtiles
+planetiler.jar
+paesi.txt
