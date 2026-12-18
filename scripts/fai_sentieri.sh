@@ -1,46 +1,56 @@
 #!/usr/bin/env bash
-# Fa il file dei sentieri (PMTiles) dagli estratti OSM elencati in $1 (un URL per riga).
-# Un paese alla volta: scarica, tiene solo sentieri e percorsi escursionistici, cancella il paese.
-# Poi unisce i pezzi, toglie i doppioni sui confini e fa il file con Planetiler.
-# Variabili: PLANETILER (jar), JAVA (programma java 25), USCITA (file finale), MEMORIA (es. 12g).
+# Fa il file dei sentieri d'Europa (PMTiles) da un unico estratto OSM dell'Europa.
+# Prova le fonti in ordine: scarica il file, controlla l'MD5, tiene solo sentieri e percorsi
+# escursionistici (osmium), cancella l'estratto e fa il file con Planetiler.
+# Variabili: PLANETILER (jar), JAVA (programma java 25), USCITA (file finale), MEMORIA (es. 12g),
+# LAVORO (cartella di lavoro), FONTI (righe "URL-del-file URL-dell-md5").
 set -euo pipefail
-ELENCO="$1"
 JAVA="${JAVA:-java}"
 PLANETILER="${PLANETILER:-planetiler.jar}"
 USCITA="${USCITA:-sentieri.pmtiles}"
 MEMORIA="${MEMORIA:-12g}"
-QUI="$(cd "$(dirname "$0")/.." && pwd)"
 LAVORO="${LAVORO:-lavoro}"
-mkdir -p "$LAVORO/pezzi" "$LAVORO/tmp"
+QUI="$(cd "$(dirname "$0")/.." && pwd)"
+# Geofabrik rifiuta a volte i server di GitHub: allora si usa openstreetmap.fr.
+FONTI="${FONTI:-https://download.geofabrik.de/europe-latest.osm.pbf https://download.geofabrik.de/europe-latest.osm.pbf.md5
+https://download.openstreetmap.fr/extracts/europe.osm.pbf https://download.openstreetmap.fr/extracts/europe.osm.pbf.md5}"
+AGENTE="TacNav-Sentieri (lavoro settimanale)"
+mkdir -p "$LAVORO/tmp"
+ESTRATTO="$LAVORO/europa-completa.osm.pbf"
 
-n=0
-while read -r url; do
-  [ -z "$url" ] && continue
-  n=$((n + 1))
-  nome="$(basename "$url" .osm.pbf)"
-  pezzo="$LAVORO/pezzi/$nome.osm.pbf"
-  [ -s "$pezzo" ] && continue
-  echo "== $n $nome"
-  for prova in 1 2 3 4; do
-    if curl -sfL --retry 3 -o "$LAVORO/paese.osm.pbf" "$url"; then break; fi
-    [ "$prova" = 4 ] && { echo "Download fallito: $url"; exit 1; }
+scarica() { # $1 = URL del file, $2 = URL dell'MD5
+  local md5
+  md5="$(curl -sfL --retry 3 -A "$AGENTE" "$2" | cut -d' ' -f1)" || return 1
+  [ ${#md5} = 32 ] || return 1
+  rm -f "$ESTRATTO"
+  for prova in 1 2 3 4 5; do
+    # -C - continua da dove si è fermato il tentativo prima.
+    if curl -fL --retry 3 --retry-all-errors -C - -A "$AGENTE" -sS -o "$ESTRATTO" "$1"; then break; fi
+    [ "$prova" = 5 ] && return 1
     sleep $((prova * 30))
   done
-  osmium tags-filter "$LAVORO/paese.osm.pbf" w/highway=path,via_ferrata r/route=hiking,foot \
-    -o "$pezzo" --overwrite --no-progress
-  rm -f "$LAVORO/paese.osm.pbf"
-  ls -la "$pezzo"
-done < "$ELENCO"
+  echo "$md5  $ESTRATTO" | md5sum -c --quiet -
+}
 
-echo "== Unione"
-osmium merge "$LAVORO"/pezzi/*.osm.pbf -o "$LAVORO/unito.osm.pbf" --overwrite --no-progress
-rm -rf "$LAVORO/pezzi"
-python3 "$QUI/scripts/doppioni.py" "$LAVORO/unito.osm.pbf" "$LAVORO/europa.osm.pbf"
-rm -f "$LAVORO/unito.osm.pbf"
+ok=""
+while read -r file md5; do
+  [ -z "$file" ] && continue
+  echo "== Scarico $file"
+  if scarica "$file" "$md5"; then ok="$file"; break; fi
+  echo "Fonte non disponibile: $file"
+  rm -f "$ESTRATTO"
+done <<< "$FONTI"
+[ -n "$ok" ] || { echo "Nessuna fonte disponibile"; exit 1; }
+ls -la "$ESTRATTO"
+echo "$ok" > "$LAVORO/fonte.txt"
+
+echo "== Filtro"
+osmium tags-filter "$ESTRATTO" w/highway=path,via_ferrata r/route=hiking,foot \
+  -o "$LAVORO/europa.osm.pbf" --overwrite --no-progress
+rm -f "$ESTRATTO"
 ls -la "$LAVORO/europa.osm.pbf"
 
 echo "== Planetiler"
 "$JAVA" "-Xmx$MEMORIA" -cp "$PLANETILER" "$QUI/profilo/Sentieri.java" \
   --osm="$LAVORO/europa.osm.pbf" --out="$USCITA" --minzoom=12 --maxzoom=14 --tmpdir="$LAVORO/tmp"
-rm -rf "$LAVORO"
 ls -la "$USCITA"
