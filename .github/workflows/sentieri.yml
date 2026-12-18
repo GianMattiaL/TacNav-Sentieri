@@ -53,8 +53,9 @@ jobs:
           tag="$(date -u +%Y%m%d-%H%M)"
           gh release create "$tag" sentieri.pmtiles --title "Sentieri $tag" \
             --notes "Sentieri e percorsi escursionistici d'Europa. Dati © OpenStreetMap contributors (ODbL)." --latest
-          # Restano le ultime 3 release: l'app che usa ancora una versione vecchia la trova per qualche settimana.
-          gh release list --limit 100 --json tagName --jq '.[3:][].tagName' | while read -r old; do
+          # Restano le ultime 3 release dei sentieri: l'app che usa ancora una versione vecchia la trova per
+          # qualche settimana. Le release delle carte regionali (carte-…) non si toccano.
+          gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("carte-") | not)] | .[3:][].tagName' | while read -r old; do
             gh release delete "$old" --yes --cleanup-tag
           done
       - name: Stato
@@ -65,4 +66,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add ultimo.json
           git commit -m "Sentieri del $(date -u +%Y-%m-%d)"
-          git push
+          for prova in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done

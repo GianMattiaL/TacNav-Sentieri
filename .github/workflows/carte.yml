@@ -1,0 +1,168 @@
+# Ogni mese rifà le carte complete offline delle regioni in dati/carte.json (carta OpenMapTiles + sentieri)
+# e le pubblica in una release "carte-AAAAMMGG-HHMM". Queste release non sono mai "latest": l'ultima
+# release resta quella dei sentieri, che la versione 0.37.3 dell'app legge ancora.
+# L'indice carte.json (nella release e nel repository) dice all'app quali carte ci sono e dove scaricarle.
+name: Carte regionali
+on:
+  schedule:
+    - cron: "0 2 3 * *"
+  workflow_dispatch:
+    inputs:
+      regioni:
+        description: "Id delle regioni da rifare, separati da spazi (vuoto: tutte)"
+        required: false
+        default: ""
+permissions:
+  contents: write
+concurrency:
+  group: carte
+  cancel-in-progress: false
+env:
+  PLANETILER_VERSIONE: "0.11.2"
+jobs:
+  prepara:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.dati.outputs.tag }}
+      regioni: ${{ steps.dati.outputs.regioni }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - id: dati
+        env:
+          SCELTE: ${{ inputs.regioni }}
+        run: |
+          echo "tag=carte-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+          echo "regioni=$(jq -c --arg s "$SCELTE" '[.[] | .id | . as $id | select($s == "" or (($s | split(" ") | index($id)) != null))]' dati/carte.json)" >> "$GITHUB_OUTPUT"
+      - name: Planetiler e dati di base (mare, laghi, Natural Earth)
+        # Si scaricano una volta sola e passano alle regioni con la cache.
+        run: |
+          curl -sfL -o planetiler.jar "https://github.com/onthegomap/planetiler/releases/download/v${PLANETILER_VERSIONE}/planetiler.jar"
+          java -jar planetiler.jar --only-download --download-dir=dati-base \
+            --osm-path=dati-base/monaco.osm.pbf --osm-url=https://download.openstreetmap.fr/extracts/europe/monaco.osm.pbf
+          du -sh dati-base
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            planetiler.jar
+            dati-base
+          key: carte-${{ steps.dati.outputs.tag }}
+      - name: Release in preparazione
+        # Bozza: nessuno la vede finché l'indice non è pronto.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.dati.outputs.tag }}
+        run: |
+          gh release create "$TAG" --draft --latest=false --title "Carte regionali ${TAG#carte-}" \
+            --notes "Carte complete offline per TacNav (carta OpenMapTiles con i sentieri). Dati © OpenStreetMap contributors (ODbL)."
+
+  regione:
+    needs: prepara
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        regione: ${{ fromJson(needs.prepara.outputs.regioni) }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Più spazio su disco
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/local/share/boost || true
+          df -h /
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            planetiler.jar
+            dati-base
+          key: carte-${{ needs.prepara.outputs.tag }}
+          fail-on-cache-miss: true
+      - name: Programmi
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q osmium-tool
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q pmtiles==3.8.2
+      - name: Carta
+        env:
+          REGIONE: ${{ matrix.regione }}
+          MEMORIA: 10g
+          LAVORO: ${{ runner.temp }}/lavoro
+          DATI_BASE: dati-base
+          USCITA: uscita
+          URL_BASE: https://github.com/${{ github.repository }}/releases/download/${{ needs.prepara.outputs.tag }}/
+          PYTHON: ${{ runner.temp }}/py/bin/python
+        run: scripts/fai_carta.sh
+      - name: Caricamento nella release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepara.outputs.tag }}
+        run: gh release upload "$TAG" uscita/*.pmtiles --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: indice-${{ matrix.regione }}
+          path: uscita/*.json
+          retention-days: 7
+
+  indice:
+    needs: [prepara, regione]
+    if: ${{ !cancelled() && needs.prepara.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: indice-*
+          path: nuove
+          merge-multiple: true
+      - name: Indice e pubblicazione
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepara.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          nuove=(nuove/*.json)
+          if [ ${#nuove[@]} = 0 ]; then
+            echo "Nessuna carta fatta"
+            gh release delete "$TAG" --yes || true
+            exit 1
+          fi
+          # Le carte non rifatte questa volta (regione fallita o non scelta) restano quelle dell'indice di
+          # prima; quelle tolte da dati/carte.json escono dall'indice.
+          vecchio='{"carte": []}'
+          [ -f carte.json ] && vecchio="$(cat carte.json)"
+          valide="$(jq -c '[.[] | if .parti then .parti[].id else .id end]' dati/carte.json)"
+          jq -s --arg tag "$TAG" --arg data "$(date -u +%Y-%m-%d)" --argjson vecchio "$vecchio" --argjson valide "$valide" '
+            (map(.id)) as $nuovi
+            | {versione: 1, tag: $tag, data: $data,
+               carte: ((. + ($vecchio.carte | map(select(.id as $i | ($nuovi | index($i)) == null))))
+                       | map(select(.id as $i | ($valide | index($i)) != null)) | sort_by(.id))}
+          ' "${nuove[@]}" > carte.json
+          cat carte.json
+          gh release upload "$TAG" carte.json --clobber
+          gh release edit "$TAG" --draft=false --latest=false
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add carte.json
+          git commit -m "Carte regionali del $(date -u +%Y-%m-%d)"
+          for prova in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done
+          # Release vecchie delle carte: restano le ultime 2 e quelle a cui porta ancora l'indice.
+          # Le bozze di giri non finiti si cancellano.
+          usate="$(jq -r '.carte[].url' carte.json | sed -E 's#.*/download/([^/]+)/.*#\1#' | sort -u)"
+          gh release list --limit 100 --json tagName,isDraft \
+            --jq '.[] | select(.tagName | startswith("carte-")) | select(.isDraft) | .tagName' | while read -r bozza; do
+            [ "$bozza" = "$TAG" ] || gh release delete "$bozza" --yes || true
+          done
+          gh release list --limit 100 --json tagName,isDraft \
+            --jq '.[] | select(.tagName | startswith("carte-")) | select(.isDraft | not) | .tagName' | tail -n +3 | while read -r old; do
+            grep -qx "$old" <<< "$usate" && continue
+            gh release delete "$old" --yes --cleanup-tag
+          done

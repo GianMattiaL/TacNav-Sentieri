@@ -21,3 +21,21 @@ Il lavoro è in `.github/workflows/sentieri.yml`. Per avviarlo a mano: Actions �
 `ultimo.json` dice data, dimensione e fonte dell'ultimo file.
 
 Sul proprio computer (Java 25, osmium, circa 110 GB liberi): `PLANETILER=planetiler.jar scripts/fai_sentieri.sh`.
+
+## Carte regionali offline
+
+Carte complete da scaricare sul telefono: la carta OpenMapTiles (strade, edifici, nomi, punti) con i livelli `sentieri` e `percorsi` dentro le stesse tile. Zoom 0-14.
+
+- **Regioni:** `dati/carte.json`. Una regione grande ha delle parti (fasce di latitudine): un file per parte. Ogni file deve stare sotto i 2 GiB.
+- **Dati:** estratti per paese di openstreetmap.fr.
+- **File:** release `carte-AAAAMMGG-HHMM` (mai "latest"), un file `.pmtiles` per regione o parte. GitHub le rifà il 3 di ogni mese.
+- **Indice:** `carte.json` (nella release e qui): per ogni carta id, nomi, indirizzo, byte, SHA-256, data dei dati e confini.
+
+Come si fa (`scripts/fai_carta.sh`, una regione per lavoro):
+
+1. Lo script scarica l'estratto e controlla l'MD5.
+2. Planetiler fa la carta con il profilo OpenMapTiles.
+3. Planetiler fa i sentieri con `profilo/Sentieri.java`.
+4. `scripts/unisci.py` mette insieme le tile dei due file e divide la regione in parti.
+
+Il lavoro è in `.github/workflows/carte.yml`. Per avviarlo a mano: Actions → Carte regionali → Run workflow (si possono scegliere le regioni).
