@@ -1,0 +1,91 @@
+{
+  "versione": 1,
+  "tag": "carte-20261218-2050",
+  "data": "2026-12-18",
+  "carte": [
+    {
+      "id": "austria",
+      "regione": "austria",
+      "nome": {
+        "it": "Austria",
+        "en": "Austria",
+        "de": "Österreich",
+        "fr": "Autriche",
+        "es": "Austria",
+        "fi": "Itävalta"
+      },
+      "file": "austria.pmtiles",
+      "url": "https://github.com/GianMattiaL/TacNav-Sentieri/releases/download/carte-20261218-2050/austria.pmtiles",
+      "byte": 655517950,
+      "sha256": "5249516e54cbb0277d7f9404dcea50176e99fc507ad1054273688c1079cfbd57",
+      "data": "2026-12-17",
+      "ovest": 9.0361,
+      "sud": 45.922,
+      "est": 18.3464,
+      "nord": 49.1856
+    },
+    {
+      "id": "italia-centro",
+      "regione": "italia",
+      "nome": {
+        "it": "Italia Centro",
+        "en": "Central Italy",
+        "de": "Mittelitalien",
+        "fr": "Italie centrale",
+        "es": "Centro de Italia",
+        "fi": "Keski-Italia"
+      },
+      "file": "italia-centro.pmtiles",
+      "url": "https://github.com/GianMattiaL/TacNav-Sentieri/releases/download/carte-20261218-2050/italia-centro.pmtiles",
+      "byte": 455335923,
+      "sha256": "ceb95fe10673861fcdb4fb75079a37a865dd35994da316ef9f722c9e2d00601f",
+      "data": "2026-12-07",
+      "ovest": -5.52,
+      "sud": 41.5,
+      "est": 24.0021,
+      "nord": 44.0
+    },
+    {
+      "id": "italia-nord",
+      "regione": "italia",
+      "nome": {
+        "it": "Italia Nord",
+        "en": "Northern Italy",
+        "de": "Norditalien",
+        "fr": "Italie du Nord",
+        "es": "Norte de Italia",
+        "fi": "Pohjois-Italia"
+      },
+      "file": "italia-nord.pmtiles",
+      "url": "https://github.com/GianMattiaL/TacNav-Sentieri/releases/download/carte-20261218-2050/italia-nord.pmtiles",
+      "byte": 995846744,
+      "sha256": "8a38e39672872b2fec3ae0eb4d3403c31ae2a6eb3a34c12556e69805727816a9",
+      "data": "2026-12-07",
+      "ovest": -5.52,
+      "sud": 44.0,
+      "est": 24.0021,
+      "nord": 47.2817
+    },
+    {
+      "id": "italia-sud",
+      "regione": "italia",
+      "nome": {
+        "it": "Italia Sud e isole",
+        "en": "Southern Italy and islands",
+        "de": "Süditalien und Inseln",
+        "fr": "Italie du Sud et îles",
+        "es": "Sur de Italia e islas",
+        "fi": "Etelä-Italia ja saaret"
+      },
+      "file": "italia-sud.pmtiles",
+      "url": "https://github.com/GianMattiaL/TacNav-Sentieri/releases/download/carte-20261218-2050/italia-sud.pmtiles",
+      "byte": 412893972,
+      "sha256": "d5e9df49a966b8f8f9819ef0b4165b365ab2643e35c5e20d0653bc4e1b285152",
+      "data": "2026-12-07",
+      "ovest": -5.52,
+      "sud": 32.857,
+      "est": 24.0021,
+      "nord": 41.5
+    }
+  ]
+}
