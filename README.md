@@ -2,7 +2,7 @@
 
 Sentieri d'Europa per TacNav (dati OpenStreetMap): numero del sentiero e difficoltà su ogni sentiero.
 
-- **Dati:** OpenStreetMap, estratto dell'Europa di Geofabrik. Se Geofabrik rifiuta il collegamento, quello di openstreetmap.fr.
+- **Dati:** OpenStreetMap: il planet settimanale di OSM, tagliato con `dati/europa.poly` (poligono di openstreetmap.fr). Se il planet non è disponibile, l'estratto dell'Europa di Geofabrik o di openstreetmap.fr.
 - **File:** `sentieri.pmtiles` nell'ultima release, zoom 12-14. GitHub lo rifà ogni lunedì.
 - **Licenza dei dati:** © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/).
 
@@ -13,11 +13,11 @@ Sentieri d'Europa per TacNav (dati OpenStreetMap): numero del sentiero e diffico
 
 ## Come si fa
 
-1. `scripts/fai_sentieri.sh` scarica l'estratto dell'Europa (circa 40 GB) e controlla l'MD5.
-2. Lo script tiene solo sentieri e percorsi (osmium) e cancella l'estratto.
+1. `scripts/fai_sentieri.sh` scarica il planet (circa 96 GB) e controlla l'MD5.
+2. Lo script tiene solo sentieri e percorsi (osmium), cancella il planet e taglia l'Europa.
 3. Planetiler fa il file con il profilo `profilo/Sentieri.java` (Java 25).
 
 Il lavoro è in `.github/workflows/sentieri.yml`. Per avviarlo a mano: Actions → Sentieri Europa → Run workflow.
 `ultimo.json` dice data, dimensione e fonte dell'ultimo file.
 
-Sul proprio computer (Java 25, osmium, circa 50 GB liberi): `PLANETILER=planetiler.jar scripts/fai_sentieri.sh`.
+Sul proprio computer (Java 25, osmium, circa 110 GB liberi): `PLANETILER=planetiler.jar scripts/fai_sentieri.sh`.
