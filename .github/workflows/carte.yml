@@ -1,5 +1,6 @@
 # Ogni mese rifà le carte complete offline delle regioni in dati/carte.json (carta OpenMapTiles + sentieri)
-# e le pubblica in una release "carte-AAAAMMGG-HHMM". Queste release non sono mai "latest": l'ultima
+# e il rilievo di ogni regione (modello del terreno di Mapterhorn, scripts/fai_rilievo.py), e li
+# pubblica in una release "carte-AAAAMMGG-HHMM". Queste release non sono mai "latest": l'ultima
 # release resta quella dei sentieri, che la versione 0.37.3 dell'app legge ancora.
 # L'indice carte.json (nella release e nel repository) dice all'app quali carte ci sono e dove scaricarle.
 name: Carte regionali
@@ -57,7 +58,7 @@ jobs:
           TAG: ${{ steps.dati.outputs.tag }}
         run: |
           gh release create "$TAG" --draft --latest=false --title "Carte regionali ${TAG#carte-}" \
-            --notes "Carte complete offline per TacNav (carta OpenMapTiles con i sentieri). Dati © OpenStreetMap contributors (ODbL)."
+            --notes "Carte complete offline per TacNav (carta OpenMapTiles con i sentieri) e rilievo di ogni regione. Dati © OpenStreetMap contributors (ODbL); rilievo © Mapterhorn (https://mapterhorn.com/attribution)."
 
   regione:
     needs: prepara
@@ -90,7 +91,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q osmium-tool
           python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install -q pmtiles==3.8.2
+          "$RUNNER_TEMP/py/bin/pip" install -q pmtiles==3.8.2 shapely==2.1.2
       - name: Carta
         env:
           REGIONE: ${{ matrix.regione }}
@@ -101,6 +102,18 @@ jobs:
           URL_BASE: https://github.com/${{ github.repository }}/releases/download/${{ needs.prepara.outputs.tag }}/
           PYTHON: ${{ runner.temp }}/py/bin/python
         run: scripts/fai_carta.sh
+      - name: Rilievo
+        # Se il rilievo non riesce, la carta si pubblica lo stesso: l'indice tiene il rilievo di prima.
+        continue-on-error: true
+        env:
+          REGIONE: ${{ matrix.regione }}
+          URL_BASE: https://github.com/${{ github.repository }}/releases/download/${{ needs.prepara.outputs.tag }}/
+          PYTHON: ${{ runner.temp }}/py/bin/python
+        run: |
+          conf="$(jq -c --arg id "$REGIONE" '.[] | select(.id == $id)' dati/carte.json)"
+          fonte="$(jq -r .fonte <<< "$conf")"
+          curl -sfL --retry 5 -o "$RUNNER_TEMP/regione.poly" "https://download.openstreetmap.fr/polygons/$fonte.poly"
+          "$PYTHON" scripts/fai_rilievo.py "$conf" "$RUNNER_TEMP/regione.poly" uscita "$(date -u +%Y-%m-%d)" "$URL_BASE"
       - name: Caricamento nella release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -135,16 +148,20 @@ jobs:
             gh release delete "$TAG" --yes || true
             exit 1
           fi
-          # Le carte non rifatte questa volta (regione fallita o non scelta) restano quelle dell'indice di
-          # prima; quelle tolte da dati/carte.json escono dall'indice.
-          vecchio='{"carte": []}'
+          # Le carte e i rilievi non rifatti questa volta (regione fallita o non scelta) restano quelli
+          # dell'indice di prima; quelli delle regioni tolte da dati/carte.json escono dall'indice.
+          # I rilievi stanno in "rilievi": le versioni dell'app fino alla 0.37.4 leggono solo "carte".
+          vecchio='{"carte": [], "rilievi": []}'
           [ -f carte.json ] && vecchio="$(cat carte.json)"
-          valide="$(jq -c '[.[] | if .parti then .parti[].id else .id end]' dati/carte.json)"
+          valide="$(jq -c '[.[] | (if .parti then .parti[].id else .id end), .id + "-rilievo"]' dati/carte.json)"
           jq -s --arg tag "$TAG" --arg data "$(date -u +%Y-%m-%d)" --argjson vecchio "$vecchio" --argjson valide "$valide" '
             (map(.id)) as $nuovi
-            | {versione: 1, tag: $tag, data: $data,
-               carte: ((. + ($vecchio.carte | map(select(.id as $i | ($nuovi | index($i)) == null))))
-                       | map(select(.id as $i | ($valide | index($i)) != null)) | sort_by(.id))}
+            | def elenco($nuove; $prima):
+                ($nuove + (($prima // []) | map(select(.id as $i | ($nuovi | index($i)) == null))))
+                | map(select(.id as $i | ($valide | index($i)) != null)) | sort_by(.id);
+            {versione: 1, tag: $tag, data: $data,
+             carte: elenco(map(select(.tipo != "rilievo")); $vecchio.carte),
+             rilievi: elenco(map(select(.tipo == "rilievo")); $vecchio.rilievi)}
           ' "${nuove[@]}" > carte.json
           cat carte.json
           gh release upload "$TAG" carte.json --clobber
@@ -156,7 +173,7 @@ jobs:
           for prova in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done
           # Release vecchie delle carte: restano le ultime 2 e quelle a cui porta ancora l'indice.
           # Le bozze di giri non finiti si cancellano.
-          usate="$(jq -r '.carte[].url' carte.json | sed -E 's#.*/download/([^/]+)/.*#\1#' | sort -u)"
+          usate="$(jq -r '(.carte + (.rilievi // []))[].url' carte.json | sed -E 's#.*/download/([^/]+)/.*#\1#' | sort -u)"
           gh release list --limit 100 --json tagName,isDraft \
             --jq '.[] | select(.tagName | startswith("carte-")) | select(.isDraft) | .tagName' | while read -r bozza; do
             [ "$bozza" = "$TAG" ] || gh release delete "$bozza" --yes || true

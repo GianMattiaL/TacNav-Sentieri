@@ -26,16 +26,18 @@ Sul proprio computer (Java 25, osmium, circa 110 GB liberi): `PLANETILER=planeti
 
 Carte complete da scaricare sul telefono: la carta OpenMapTiles (strade, edifici, nomi, punti) con i livelli `sentieri` e `percorsi` dentro le stesse tile. Zoom 0-14.
 
-- **Regioni:** `dati/carte.json`. Una regione grande ha delle parti (fasce di latitudine): un file per parte. Ogni file deve stare sotto i 2 GiB.
+- **Regioni:** `dati/carte.json`. Ogni file deve stare sotto i 2 GiB. Una regione troppo grande può avere delle parti (fasce di latitudine): un file per parte. L'Italia è un file solo (circa 1,9 GB).
 - **Dati:** estratti per paese di openstreetmap.fr.
-- **File:** release `carte-AAAAMMGG-HHMM` (mai "latest"), un file `.pmtiles` per regione o parte. GitHub le rifà il 3 di ogni mese.
-- **Indice:** `carte.json` (nella release e qui): per ogni carta id, nomi, indirizzo, byte, SHA-256, data dei dati e confini.
+- **Rilievo:** per ogni regione anche `<id>-rilievo.pmtiles`, il modello del terreno di [Mapterhorn](https://mapterhorn.com/attribution) (tile Terrarium in WebP da 512 pixel, zoom 0-12, pixel di circa 14 m) dentro il poligono della regione. `scripts/fai_rilievo.py` legge dall'archivio planet di Mapterhorn solo le directory e le tile che servono (Italia: 0,82 GB in meno di un minuto).
+- **File:** release `carte-AAAAMMGG-HHMM` (mai "latest"), un file `.pmtiles` per regione o parte e uno per il rilievo. GitHub le rifà il 3 di ogni mese.
+- **Indice:** `carte.json` (nella release e qui): per ogni carta id, nomi, indirizzo, byte, SHA-256, data dei dati e confini. Le carte sono in `carte`, i rilievi in `rilievi` (tipo `rilievo`): le versioni dell'app fino alla 0.37.4 leggono solo `carte`.
 
 Come si fa (`scripts/fai_carta.sh`, una regione per lavoro):
 
 1. Lo script scarica l'estratto e controlla l'MD5.
 2. Planetiler fa la carta con il profilo OpenMapTiles.
 3. Planetiler fa i sentieri con `profilo/Sentieri.java`.
-4. `scripts/unisci.py` mette insieme le tile dei due file e divide la regione in parti.
+4. `scripts/unisci.py` mette insieme le tile dei due file e, se serve, divide la regione in parti.
+5. `scripts/fai_rilievo.py` fa il rilievo della regione (passo a parte: se non riesce, la carta esce lo stesso).
 
 Il lavoro è in `.github/workflows/carte.yml`. Per avviarlo a mano: Actions → Carte regionali → Run workflow (si possono scegliere le regioni).

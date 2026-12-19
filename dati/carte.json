@@ -2,14 +2,7 @@
   {
     "id": "italia",
     "fonte": "europe/italy",
-    "parti": [
-      {"id": "italia-nord", "sud": 44.0,
-       "nome": {"it": "Italia Nord", "en": "Northern Italy", "de": "Norditalien", "fr": "Italie du Nord", "es": "Norte de Italia", "fi": "Pohjois-Italia"}},
-      {"id": "italia-centro", "sud": 41.5, "nord": 44.0,
-       "nome": {"it": "Italia Centro", "en": "Central Italy", "de": "Mittelitalien", "fr": "Italie centrale", "es": "Centro de Italia", "fi": "Keski-Italia"}},
-      {"id": "italia-sud", "nord": 41.5,
-       "nome": {"it": "Italia Sud e isole", "en": "Southern Italy and islands", "de": "Süditalien und Inseln", "fr": "Italie du Sud et îles", "es": "Sur de Italia e islas", "fi": "Etelä-Italia ja saaret"}}
-    ]
+    "nome": {"it": "Italia", "en": "Italy", "de": "Italien", "fr": "Italie", "es": "Italia", "fi": "Italia"}
   },
   {
     "id": "austria",
